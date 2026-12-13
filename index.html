@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MORC · Статистика сообщества</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f7;color:#191a1c;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1080px,92%);margin:32px auto}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.logo{font-size:23px;font-weight:900;letter-spacing:-1px}.logo::before{content:"";display:inline-block;background:#31c68d;width:15px;height:15px;border-radius:50%;margin-right:8px}
+h1{font-size:clamp(28px,5vw,47px);letter-spacing:-.04em;margin:42px 0 0;line-height:1.15}
+p,small,footer,header span{color:#596272;font-size:14px}p{max-width:760px;margin:12px 0 20px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:28px 0 18px}
+article,section{background:white;border-radius:20px;padding:22px;border:1px solid #e6e9ed}
+article:last-child{background:#152336;color:white}article b{display:block;font-size:36px;font-variant-numeric:tabular-nums}
+input,button{font:inherit;border:0;border-radius:12px;padding:10px 15px;background:#eef0f3;color:inherit}
+input{max-width:100%;min-width:0}button{cursor:pointer}button[aria-pressed=true]{background:#17191d;color:white}button:disabled{opacity:.45}
+a{color:#065dab;text-decoration:none}a:hover{text-decoration:underline}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:16px 0}
+th,td{text-align:left;padding:14px 6px;border-bottom:1px solid #edf0f3;overflow-wrap:anywhere}th{font-size:12px;color:#596272}td:last-child,th:last-child{text-align:right}
+#notice{background:#e4edf9;color:#244874;padding:14px 18px;border-radius:14px;max-width:none}
+@media(max-width:680px){.cards{grid-template-columns:1fr;gap:8px}article{display:flex;align-items:center;justify-content:space-between;padding:11px 16px}article b{font-size:24px}section{padding:14px}input{width:100%}td,th{padding:12px 3px}table{table-layout:fixed}th:last-child{width:26%}}
+</style>
+<main>
+<header><div class="logo">MORC</div><span id="time">Статистика сообщества</span></header>
+<h1>Блокировки на Авито</h1>
+<p>Здесь собраны личные блокировки участников, которые согласились делиться данными. Это пользовательские решения. Они сами по себе не подтверждают нарушения.</p>
+<div class="cards">
+<article>Установок с блокировками<b id="people">—</b></article>
+<article>Продавцов<b id="sellers">—</b></article>
+<article>Уникальных лотов<b id="items">—</b></article>
+</div>
+<p id="notice" role="status">Сбор ещё не запущен. Данные появятся после подключения сервиса статистики.</p>
+<p id="coverage"></p>
+<section hidden id="results">
+<nav><div><button id="lots" aria-pressed="true">Лоты</button> <button id="shops" aria-pressed="false">Продавцы</button></div>
+<input type="search" id="search" placeholder="Поиск по ID или ссылке" aria-label="Поиск по ID или ссылке"></nav>
+<table><thead><tr><th>Ссылка на Авито</th><th id="kind">Причина</th><th>Установок</th></tr></thead><tbody id="rows"></tbody></table>
+<footer><span id="count"></span><div><button id="prev">Назад</button> <button id="next">Далее</button></div></footer>
+</section>
+<p>Лоты включают отдельно заблокированные объявления и найденные объявления заблокированных продавцов. Повторы по ID считаются один раз. В последнем столбце указано число установок, где действует блокировка. Объявление может быть уже снято с публикации.</p>
+</main>
+<script>
+const api = "";
+const el = id => document.getElementById(id);
+let data, sellers = false, page = 0;
+const size = 25;
+function render(reset = false) {
+  if (!data) return;
+  if (reset) page = 0;
+  const query = el('search').value.trim().toLowerCase().split(/[?#]/)[0];
+  const list = (sellers ? data.sellers : data.items).filter(r => r.url.toLowerCase().includes(query) ||
+    r.id.toLowerCase().includes(query) || (r.id.length >= 6 && query.endsWith('_'+r.id)));
+  page = Math.min(page, Math.max(0, Math.ceil(list.length / size)-1));
+  el('lots').setAttribute('aria-pressed',String(!sellers));
+  el('shops').setAttribute('aria-pressed',String(sellers));
+  el('kind').textContent = sellers ? 'Найдено лотов' : 'Причина';
+  el('rows').replaceChildren();
+  for (const r of list.slice(page*size,(page+1)*size)) {
+    const url = new URL(r.url);
+    if (url.origin !== 'https://www.avito.ru') continue;
+    const row = el('rows').insertRow(), link = document.createElement('a');
+    link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    link.textContent = r.id; row.insertCell().append(link);
+    row.insertCell().textContent = sellers ? r.found + (r.complete ? '' : ' · неполные данные') :
+      r.direct && r.via ? 'Лот и продавец' : r.direct ? 'Лот' : 'Продавец';
+    row.insertCell().textContent = r.count;
+  }
+  el('count').textContent = list.length ? (page*size+1)+'–'+Math.min((page+1)*size,list.length)+' из '+list.length : 'Ничего не найдено';
+  el('prev').disabled = page === 0;
+  el('next').disabled = (page+1)*size >= list.length;
+}
+el('search').oninput = () => render(true);
+el('lots').onclick = () => { sellers=false;render(true) };
+el('shops').onclick = () => { sellers=true;render(true) };
+el('prev').onclick = () => { page--;render() };
+el('next').onclick = () => { page++;render() };
+async function load() {
+  try {
+    const response = await fetch(api+'/v1/stats',{credentials:'omit',signal:AbortSignal.timeout(15000)});
+    if (!response.ok) throw Error();
+    data = await response.json();
+    el('people').textContent = data.participants;
+    el('sellers').textContent = data.sellers.length;
+    el('items').textContent = data.items.length;
+    el('time').textContent = 'Сводка на '+new Date(data.generatedAt).toLocaleString('ru-RU');
+    el('coverage').textContent = 'Полностью проверено профилей за сутки — '+data.sellers.filter(s=>s.complete).length+' из '+data.sellers.length+'. Отдельно заблокировано лотов — '+data.items.filter(i=>i.direct).length+'. Через продавцов — '+data.items.filter(i=>i.via).length+'.';
+    el('notice').hidden = true; el('results').hidden = false; render();
+  } catch {
+    el('notice').hidden = false;
+    el('notice').textContent = 'Не удалось обновить сводку. Повторим через минуту.';
+  }
+}
+if (api) { el('notice').textContent='Загружаем сводку…'; load();setInterval(()=>{if(!document.hidden)load()},60000) }
+</script>
+</html>
